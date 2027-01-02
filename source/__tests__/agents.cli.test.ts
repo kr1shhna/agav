@@ -22,6 +22,11 @@ describe("cli/agents-cli list", () => {
     err = [];
     vi.spyOn(console, "log").mockImplementation((...a) => { out.push(a.join(" ")); });
     vi.spyOn(console, "error").mockImplementation((...a) => { err.push(a.join(" ")); });
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk, encoding, cb) => {
+      out.push(String(chunk));
+      (cb as () => void)();
+      return true;
+    });
     vi.mocked(loadAgents).mockReset().mockResolvedValue(agents);
   });
 
@@ -31,7 +36,7 @@ describe("cli/agents-cli list", () => {
 
   it.each([[["--json"]], [["--json", "--"]]])("%j prints one array in listing order", async (args) => {
     expect(await runAgentsCommand("list", args)).toBe(0);
-    expect(JSON.parse(out.join("\n"))).toEqual([
+    expect(JSON.parse(out.join(""))).toEqual([
       { name: "reviewer", origin: "bundled", description: "Reviews code", enabled: true, tools: 1 },
       { name: "jira", origin: "global", description: "Tickets", enabled: true, tools: 2 },
       { name: "short", origin: "project", description: "Aliased", enabled: false, tools: 0 },
@@ -41,7 +46,34 @@ describe("cli/agents-cli list", () => {
   it("prints [] when nothing is installed", async () => {
     vi.mocked(loadAgents).mockResolvedValue([]);
     expect(await runAgentsCommand("list", ["--json"])).toBe(0);
-    expect(out.join("\n")).toBe("[]");
+    expect(out.join("")).toBe("[]\n");
+  });
+
+  it("waits for a slow pipe before resolving", async () => {
+    const pending: Array<() => void> = [];
+    vi.mocked(process.stdout.write).mockImplementation((chunk, encoding, cb) => {
+      pending.push(() => { out.push(String(chunk)); (cb as () => void)(); });
+      return false;
+    });
+    let resolved = false;
+    const run = runAgentsCommand("list", ["--json"]).then((code) => { resolved = true; return code; });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(pending).toHaveLength(1);
+    expect(resolved).toBe(false);
+
+    pending[0]!();
+    expect(await run).toBe(0);
+    expect(JSON.parse(out.join(""))).toHaveLength(3);
+  });
+
+  it("reports a failed write", async () => {
+    vi.mocked(process.stdout.write).mockImplementation((chunk, encoding, cb) => {
+      (cb as (error: Error) => void)(new Error("broken pipe"));
+      return false;
+    });
+    expect(await runAgentsCommand("list", ["--json"])).toBe(1);
+    expect(err.join("\n")).toContain("broken pipe");
   });
 
   it.each([[["--json", "--bogus"], "--bogus"], [["--", "--json"], "--json"], [["--json", "extra"], "extra"]])("rejects %j", async (args, named) => {

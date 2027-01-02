@@ -5,6 +5,7 @@
 import { loadAgents } from "../agents/loader.js";
 import { installAgent, uninstallAgent } from "../agents/installer.js";
 import { setAgentEnabled, loadRegistry } from "../agents/agent-registry.js";
+import { writeStdout } from "./sessions-cli.js";
 
 /**
  * List installed agents grouped by origin. With `--json`, print one array of
@@ -21,22 +22,25 @@ async function listAgents(args: string[] = []): Promise<number> {
     return 1;
   }
   const agents = await loadAgents();
-
-  // Group by origin
-  const bundled = agents.filter((a) => a.origin === "bundled");
-  const global = agents.filter((a) => a.origin === "global");
-  const project = agents.filter((a) => a.origin === "project");
-
-  if (json) {
-    const rows = [...bundled, ...global, ...project].map((agent) => ({
+  const groups = ([["bundled", "Bundled"], ["global", "Global"], ["project", "Project"]] as const).map(([origin, heading]) => ({
+    heading,
+    rows: agents.filter((agent) => agent.origin === origin).map((agent) => ({
       name: agent.alias || agent.manifest.name,
-      origin: agent.origin,
+      origin,
       description: agent.manifest.description,
       enabled: agent.manifest.enabled !== false,
       tools: agent.tools.length,
-    }));
-    console.log(JSON.stringify(rows, null, 2));
-    return 0;
+    })),
+  }));
+
+  if (json) {
+    try {
+      await writeStdout(JSON.stringify(groups.flatMap((group) => group.rows), null, 2) + "\n");
+      return 0;
+    } catch (error) {
+      console.error(`Error: Failed to write agent list: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
   }
 
   if (agents.length === 0) {
@@ -46,38 +50,13 @@ async function listAgents(args: string[] = []): Promise<number> {
 
   console.log("\nInstalled agents:\n");
 
-  if (bundled.length > 0) {
-    console.log("Bundled:");
-    for (const agent of bundled) {
-      const status = agent.manifest.enabled === false ? "[disabled]" : "[enabled]";
-      const name = agent.alias || agent.manifest.name;
-      console.log(`  • ${name} ${status}`);
-      console.log(`    ${agent.manifest.description}`);
-      console.log(`    Tools: ${agent.tools.length}`);
-    }
-    console.log();
-  }
-
-  if (global.length > 0) {
-    console.log("Global:");
-    for (const agent of global) {
-      const status = agent.manifest.enabled === false ? "[disabled]" : "[enabled]";
-      const name = agent.alias || agent.manifest.name;
-      console.log(`  • ${name} ${status}`);
-      console.log(`    ${agent.manifest.description}`);
-      console.log(`    Tools: ${agent.tools.length}`);
-    }
-    console.log();
-  }
-
-  if (project.length > 0) {
-    console.log("Project:");
-    for (const agent of project) {
-      const status = agent.manifest.enabled === false ? "[disabled]" : "[enabled]";
-      const name = agent.alias || agent.manifest.name;
-      console.log(`  • ${name} ${status}`);
-      console.log(`    ${agent.manifest.description}`);
-      console.log(`    Tools: ${agent.tools.length}`);
+  for (const { heading, rows } of groups) {
+    if (rows.length === 0) continue;
+    console.log(`${heading}:`);
+    for (const row of rows) {
+      console.log(`  • ${row.name} ${row.enabled ? "[enabled]" : "[disabled]"}`);
+      console.log(`    ${row.description}`);
+      console.log(`    Tools: ${row.tools}`);
     }
     console.log();
   }

@@ -1201,7 +1201,7 @@ export async function main() {
                          Values are session-only and never saved to config.json.
 
   Agent Commands
-    $ agav agents list             List installed agents
+    $ agav agents list [--json]    List installed agents
     $ agav agents install <url>    Install agent from git URL or local path
     $ agav agents remove <name>    Uninstall an agent
     $ agav agents enable <name>    Enable an agent

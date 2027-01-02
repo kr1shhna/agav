@@ -44,14 +44,20 @@ async function parseAgentMarkdown(path: string): Promise<{ manifest: AgentManife
   }
 
   const [, frontmatter, body] = match;
-  const manifest = parseYAML(frontmatter) as AgentManifest;
+  let manifest: AgentManifest;
+  try {
+    manifest = parseYAML(frontmatter) as AgentManifest;
+  } catch {
+    // The YAML error quotes the manifest, which can hold credentials.
+    throw new Error(`Invalid AGENT.md: malformed YAML frontmatter in ${path}`);
+  }
 
   // Validate required fields
-  if (!manifest.name) {
-    throw new Error(`Invalid AGENT.md: missing 'name' field in ${path}`);
-  }
-  if (!manifest.description) {
-    throw new Error(`Invalid AGENT.md: missing 'description' field in ${path}`);
+  for (const field of ["name", "description"] as const) {
+    const value: unknown = manifest?.[field];
+    if (typeof value !== "string" || !value.trim()) {
+      throw new Error(`Invalid AGENT.md: '${field}' must be a nonempty string in ${path}`);
+    }
   }
   if (!manifest.version) {
     throw new Error(`Invalid AGENT.md: missing 'version' field in ${path}`);
@@ -222,7 +228,8 @@ async function loadAgentManifestOnly(agentDir: string, origin: AgentOrigin, alia
       path: agentDir,
       alias,
     };
-  } catch {
+  } catch (error) {
+    console.warn(`Failed to load agent from ${agentDir}:`, error);
     return null;
   }
 }

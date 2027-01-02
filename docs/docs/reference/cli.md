@@ -201,6 +201,14 @@ agav agents disable <name>             # Disable without removing files
 | `--alias <name>` | Install under an alternative name (resolves name conflicts) |
 | `--destination global\|project` | Install scope; defaults to `global` |
 
+`agav agents list --json` prints one array in the order of the text listing (bundled, global, project):
+
+```json
+[{"name":"jira","origin":"global","description":"Tickets","enabled":true,"tools":2}]
+```
+
+`tools` is the number of tools, not a list. With no agents installed it prints `[]` and exits 0. Agents with an invalid `AGENT.md` are left out with a warning on stderr.
+
 Local paths and GitHub repository URLs are both supported for `install`. For GitHub, Agav uses sparse checkout to download only the agent directory.
 
 ## Skill subcommands
